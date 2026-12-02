@@ -106,8 +106,10 @@ See the full performance data, with accuracy and runtime tables for both read co
 
 
 ## <a name="pub"></a>Publications
-- **Ghanshyam Chandra, William T. Doan and Daniel Gibney**. Haplotype-resolved diploid genome inference on pangenome graphs. *bioRxiv* (doi: [10.1101/2025.11.26.690754](https://doi.org/10.1101/2025.11.26.690754))
-- **William T. Doan and Ghanshyam Chandra**. Linkage-aware diploid genome inference using pangenome graphs. *Manuscript in preparation.*
+- **Ghanshyam Chandra, William T. Doan and Daniel Gibney**. Haplotype-resolved diploid genome inference on pangenome graphs. \
+*bioRxiv* (doi: [10.1101/2025.11.26.690754](https://doi.org/10.1101/2025.11.26.690754))
+- **William T. Doan and Ghanshyam Chandra**. Linkage-aware diploid genome inference using pangenome graphs.\
+*bioRxiv* (doi: [10.64898/2026.11.30.770268](https://doi.org/10.64898/2026.11.30.770268))
 
 
 ## License
