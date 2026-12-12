@@ -86,7 +86,11 @@ run_one() {
 
   # Fix ploidy + normalize
   local PG_FIXED="${WORK}/${SAMPLE}.pangenie.fixed.vcf.gz"
-  bcftools +fixploidy "$FINAL_VCF" -Ou -- -f 2 \
+  # Index the VCF so bcftools can resolve contigs absent from its header.
+  local PG_GZ="${FINAL_VCF}.gz"
+  bgzip -c "$FINAL_VCF" > "$PG_GZ"
+  bcftools index -f "$PG_GZ"
+  bcftools +fixploidy "$PG_GZ" -Ou -- -f 2 \
   | bcftools norm -m -any -Ou \
   | bcftools view -m 2 -M 2 -Oz -o "$PG_FIXED"
   bcftools index -f "$PG_FIXED"

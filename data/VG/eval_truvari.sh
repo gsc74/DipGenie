@@ -46,7 +46,7 @@ for S in "${SAMPLES[@]}"; do
     BENCH_DIR="${OUTDIR}/bench"
     rm -rf "$BENCH_DIR"
     echo "[TRUVARI] $S $T"
-    truvari bench -f "$REF" -b "$BASE_SPLIT" -c "$TRUTH_SPLIT" -o "$BENCH_DIR"
+    truvari bench -f "$REF" -b "$TRUTH_SPLIT" -c "$BASE_SPLIT" -o "$BENCH_DIR"
 
     rm -rf "$TMPD"
   done
