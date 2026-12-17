@@ -101,6 +101,8 @@ See the full performance data, with accuracy and runtime tables for both read co
 
 **Additional results.** We evaluate `DipGenie v2` in the HG002 MHC region alongside genome inference pipelines and regional HiFi assembly with `hifiasm`, assessing progress towards de novo assembly quality in variant calling accuracy and phasing. [read more][mhc_perf.md]
 
+We also assess how accurately genome inference can type HLA alleles from low-depth reads in HG002, comparing six genes with targeted HLA typing methods and regional HiFi assembly. [read more][hla_perf.md]
+
 
 ## <a name="future"></a>Future Work
 - Improve the accuracy of genome inference.
@@ -120,3 +122,5 @@ See [LICENSE](LICENSE) for the DipGenie notice and third-party licenses.
 
 [perf.md]: perf.md
 [mhc_perf.md]: data/docs/mhc_perf.md
+
+[hla_perf.md]: data/docs/hla_perf.md

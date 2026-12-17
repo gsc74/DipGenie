@@ -36,11 +36,11 @@ FIGURES = '''[![SNP and SV F1 across read depths, with and without Hi-C](figures
 
 [![Switch and Hamming error rates across read depths](figures/mhc_phasing.png)](figures/mhc_phasing.svg)
 
-**Figure 2. Phasing error.** We compare switch error rate (left) and Hamming error rate (right), both in percent. Lower values indicate fewer errors. We evaluate Hamming error rate across each output haplotype. VG + HapCUT2 at 2× has no evaluable diploid phase assignment; hifiasm at 2× HiFi alone has no diploid output. We mark their unavailable phasing metrics NA.
+**Figure 2. Phasing error.** We compare switch error rate (left) and Hamming error rate (right), without Hi-C (top) and with Hi-C (bottom). Both rates are percentages. Lower values indicate fewer errors. We evaluate Hamming error rate across each output haplotype. VG + HapCUT2 at 2× has no evaluable diploid phase assignment; hifiasm at 2× HiFi alone has no diploid output. We mark their unavailable phasing metrics NA.
 
 [![Phase-block N50 across read depths, with and without Hi-C](figures/mhc_phase_block_n50.png)](figures/mhc_phase_block_n50.svg)
 
-**Figure 3. Phase-block N50.** We calculate N50 from phase blocks defined using parental-specific markers from the T2T HG002 Q100 v1.1 assembly, with the same Merqury parameters for every method. Higher values indicate longer phase blocks. N50 measures block length; Figure 2 separately reports switch and Hamming error rates.
+**Figure 3. Phase-block N50 without Hi-C (left) and with Hi-C (right).** We calculate N50 from phase blocks defined using parental-specific markers from the T2T HG002 Q100 v1.1 assembly, with the same Merqury parameters for every method. Higher values indicate longer phase blocks. N50 measures block length; Figure 2 separately reports switch and Hamming error rates.
 
 [![Recovery of individual gene copies and both copies of a gene, without and with Hi-C](figures/mhc_gene_recovery.png)](figures/mhc_gene_recovery.svg)
 
@@ -54,7 +54,7 @@ FIGURES = '''[![SNP and SV F1 across read depths, with and without Hi-C](figures
 
 [![Sequence QV across read depths, with and without Hi-C](figures/mhc_qv.png)](figures/mhc_qv.svg)
 
-**Figure 6. Sequence quality.** We estimate QV using canonical 31-mers from both maternal and paternal chromosome 6 sequences of the T2T HG002 Q100 v1.1 assembly as the benchmark for every method and depth. We count output k-mer occurrences absent from both benchmark haplotypes and combine the counts across both outputs before calculating QV. Higher QV indicates a lower estimated sequence error rate. Completeness and phasing are evaluated separately. The hifiasm 2× HiFi-only run has no diploid output and is marked NA.
+**Figure 6. Sequence quality value (QV) without Hi-C (left) and with Hi-C (right).** We estimate QV using canonical 31-mers from both maternal and paternal chromosome 6 sequences of the T2T HG002 Q100 v1.1 assembly as the benchmark for every method and depth. We count output k-mer occurrences absent from both benchmark haplotypes and combine the counts across both outputs before calculating QV. Higher QV indicates a lower estimated sequence error rate. Completeness and phasing are evaluated separately. The hifiasm 2× HiFi-only run has no diploid output and is marked NA.
 
 [![Processing time and peak memory across read depths, without and with Hi-C](figures/mhc_runtime.png)](figures/mhc_runtime.svg)
 

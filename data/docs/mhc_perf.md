@@ -48,7 +48,7 @@ The 2×–16× HiFi runs are below [hifiasm’s usual minimum](https://hifiasm.r
 
 DipGenie v2 selects 51 of 109 reference paths; v1 uses all 109. Their [recombination bounds](../expts/MHC/04_dipgenie/recombination_bound.py) are 18 and 10, respectively, across both inferred haplotypes.
 
-We performed inference and assembly on 64 physical cores of an Intel Xeon Platinum 8592+ with 512 GB of memory. For DipGenie v1, VG and PanGenie, we use HapCUT2 to phase the Illumina-only genotypes with Illumina and Hi-C reads. DipGenie’s recombination bounds apply only to its own inference. We did not run [DiGi](https://doi.org/10.64898/2026.11.15.766871) because we lacked a Gurobi license.
+We performed inference and assembly using 64 physical cores on Intel® Xeon® Platinum 8592+ nodes with 512 GiB RAM. For DipGenie v1, VG and PanGenie, we use HapCUT2 to phase the Illumina-only genotypes with Illumina and Hi-C reads. DipGenie’s recombination bounds apply only to its own inference. We did not run [DiGi](https://doi.org/10.64898/2026.11.15.766871) because we lacked a Gurobi license.
 
 ## Evaluation
 
@@ -95,7 +95,7 @@ At Total, adding Hi-C reduces DipGenie v2’s Hamming error rate from 45.62% to 
 <!-- BEGIN GENERATED FIGURE 2 -->
 [![Switch and Hamming error rates across read depths](figures/mhc_phasing.png)](figures/mhc_phasing.svg)
 
-**Figure 2. Phasing error.** We compare switch error rate (left) and Hamming error rate (right), both in percent. Lower values indicate fewer errors. We evaluate Hamming error rate across each output haplotype. VG + HapCUT2 at 2× has no evaluable diploid phase assignment; hifiasm at 2× HiFi alone has no diploid output. We mark their unavailable phasing metrics NA.
+**Figure 2. Phasing error.** We compare switch error rate (left) and Hamming error rate (right), without Hi-C (top) and with Hi-C (bottom). Both rates are percentages. Lower values indicate fewer errors. We evaluate Hamming error rate across each output haplotype. VG + HapCUT2 at 2× has no evaluable diploid phase assignment; hifiasm at 2× HiFi alone has no diploid output. We mark their unavailable phasing metrics NA.
 <!-- END GENERATED FIGURE 2 -->
 
 Adding Hi-C increases DipGenie v2’s phase-block N50 from 0.476 to 2.016 Mb at Total. At 32× with Hi-C, hifiasm has higher phase-block N50 than DipGenie v2 (3.703 vs. 2.384 Mb).
@@ -103,7 +103,7 @@ Adding Hi-C increases DipGenie v2’s phase-block N50 from 0.476 to 2.016 Mb at 
 <!-- BEGIN GENERATED FIGURE 3 -->
 [![Phase-block N50 across read depths, with and without Hi-C](figures/mhc_phase_block_n50.png)](figures/mhc_phase_block_n50.svg)
 
-**Figure 3. Phase-block N50.** We calculate N50 from phase blocks defined using parental-specific markers from the T2T HG002 Q100 v1.1 assembly, with the same Merqury parameters for every method. Higher values indicate longer phase blocks. N50 measures block length; Figure 2 separately reports switch and Hamming error rates.
+**Figure 3. Phase-block N50 without Hi-C (left) and with Hi-C (right).** We calculate N50 from phase blocks defined using parental-specific markers from the T2T HG002 Q100 v1.1 assembly, with the same Merqury parameters for every method. Higher values indicate longer phase blocks. N50 measures block length; Figure 2 separately reports switch and Hamming error rates.
 <!-- END GENERATED FIGURE 3 -->
 
 ### Gene recovery
@@ -145,7 +145,7 @@ At 2×, DipGenie v2 reaches QV 42.97 without Hi-C and 43.92 with Hi-C. Hifiasm f
 <!-- BEGIN GENERATED FIGURE 6 -->
 [![Sequence QV across read depths, with and without Hi-C](figures/mhc_qv.png)](figures/mhc_qv.svg)
 
-**Figure 6. Sequence quality.** We estimate QV using canonical 31-mers from both maternal and paternal chromosome 6 sequences of the T2T HG002 Q100 v1.1 assembly as the benchmark for every method and depth. We count output k-mer occurrences absent from both benchmark haplotypes and combine the counts across both outputs before calculating QV. Higher QV indicates a lower estimated sequence error rate. Completeness and phasing are evaluated separately. The hifiasm 2× HiFi-only run has no diploid output and is marked NA.
+**Figure 6. Sequence quality value (QV) without Hi-C (left) and with Hi-C (right).** We estimate QV using canonical 31-mers from both maternal and paternal chromosome 6 sequences of the T2T HG002 Q100 v1.1 assembly as the benchmark for every method and depth. We count output k-mer occurrences absent from both benchmark haplotypes and combine the counts across both outputs before calculating QV. Higher QV indicates a lower estimated sequence error rate. Completeness and phasing are evaluated separately. The hifiasm 2× HiFi-only run has no diploid output and is marked NA.
 <!-- END GENERATED FIGURE 6 -->
 
 ### Processing time and peak memory
