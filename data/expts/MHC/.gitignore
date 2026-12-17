@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.csv
+*.json
+*.tsv
+*.tsv.gz
+/results/
+/provenance/
+!/data.zip

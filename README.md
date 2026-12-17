@@ -97,7 +97,9 @@ We evaluated DipGenie v2 on chromosome 1 of HG002 with the HPRC release 2 panel 
 
 **Runtime.** DipGenie v2 infers both haplotypes of chromosome 1 in 1.7–3.6 h on 64 cores with at most 131 GiB of memory, against 9–44 min for the pipelines.
 
-See the full performance data, with accuracy and runtime tables for both read combinations, in [perf.md](perf.md).
+See the full performance data, with accuracy and runtime tables for both read combinations. [read more][perf.md]
+
+**Additional results.** We evaluate `DipGenie v2` in the HG002 MHC region alongside genome inference pipelines and regional HiFi assembly with `hifiasm`, assessing progress towards de novo assembly quality in variant calling accuracy and phasing. [read more][mhc_perf.md]
 
 
 ## <a name="future"></a>Future Work
@@ -115,3 +117,6 @@ See the full performance data, with accuracy and runtime tables for both read co
 ## License
 
 See [LICENSE](LICENSE) for the DipGenie notice and third-party licenses.
+
+[perf.md]: perf.md
+[mhc_perf.md]: data/docs/mhc_perf.md

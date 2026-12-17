@@ -1,0 +1,56 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -11,7 +11,7 @@
+     std::map<std::string,std::string> args;
+     const std::set<std::string> flags={"--sr","--hic"};
+     const std::set<std::string> values={"--gfa","--gindex","--vcf","--reference","--REF","--out","--write-index",
+-        "--r1","--r2","--h1","--h2","--sample","--output-vcf","-t","-R"};
++        "--r1","--r2","--h1","--h2","--sample","--output-vcf","--top-h","-t","-R"};
+     for(int i=1;i<argc;++i) {
+         std::string key=argv[i],attached;
+         if(key.size()>2&&(key.rfind("-t",0)==0||key.rfind("-R",0)==0)) {
+@@ -27,7 +27,8 @@
+                 "  Paired reads are localized on the graph; no external read mapper is required.\n"
+                 "  Combine --sr and --hic for both libraries. GFA supports cycles.\n"
+                 "  --output-vcf calls.vcf.gz --sample HG002 also writes phased variant calls.\n"
+-                "  -R is a shared recombination budget per component; default 18.\n";
++                "  -R is a shared recombination budget per component; default 18.\n"
++                "  --top-h N sets the panel path cap including REF; 0 retains all paths (default 51).\n";
+             return 0;
+         }
+         if(key=="--version"){std::cout<<"DipGenie version: " DIPGENIE_VERSION "\n";return 0;}
+@@ -49,6 +50,8 @@
+         return value;
+     };
+     const int threads=positive("-t",1,1);(void)positive("-R",18,0);
++    const int top_h=positive("--top-h",51,0);
++    if(top_h && (top_h<3 || top_h%2==0))throw std::invalid_argument("--top-h must be 0 or an odd integer >= 3");
+     auto read_graph=[&] {
+         const auto start=std::chrono::steady_clock::now();
+         std::cerr<<"[M::DipGenie] reading graph input\n";
+--- a/src/Inference.cpp
++++ b/src/Inference.cpp
+@@ -88,7 +88,12 @@
+     if(reference_id!=SIZE_MAX&&reference_id!=0)std::swap(graph.paths[0],graph.paths[reference_id]);
+     next_stage("panel_selection_and_sequence_index");
+     progress.stage("selecting panel and indexing sequence evidence");
+-    hic::select_panel(graph,libraries,out,threads);
++    const size_t input_paths=graph.paths.size();
++    const int top_h=integer("--top-h",51);
++    hic::select_panel(graph,libraries,out,threads,top_h?size_t(top_h):input_paths);
++    {std::ofstream f(out/"retained-panel.tsv");f<<"path\n";
++     for(const auto&p:graph.paths)f<<p.name<<'\n';
++     f.close();if(!f)throw std::runtime_error("Cannot write retained panel audit");}
+     auto parts=hic::CommonSegments::build(graph,31,threads);
+     log("graph parsed: panel="+std::to_string(graph.paths.size())+" joint segments="+std::to_string(parts.blocks()));
+     auto index=hic::SequenceIndex::build(graph,parts,31,25,threads);
+@@ -518,7 +523,8 @@
+            <<"\npanel_supported_boundaries\t"<<prepared.panel.boundaries
+            <<"\ncalibration_model\tsingle_segment_panel_copy_NB_cross_segment_presence"
+            <<"\npresence_only_targets\t"<<prepared.presence_only_targets
+-           <<"\npanel_selection_policy\tlocal_window_read_consistency_25000bp"
++           <<"\npanel_selection_policy\t"<<(graph.paths.size()==input_paths?"all_paths":"local_window_read_consistency_25000bp")
++           <<"\npanel_input_paths\t"<<input_paths<<"\npanel_path_cap\t"<<top_h
+            <<"\ncopy_number_policy\tsingle_segment_copy_levels_marginal_posterior"
+            <<"\nphase_weight_diagnostic\t"<<phase_weight
+            <<"\nrecombination_charge\t"<<(m.free_swaps?"unordered_pair":"ordered")
