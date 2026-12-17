@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 from qv_metrics import verify as verify_qv
@@ -35,11 +36,11 @@ FIGURES = '''[![SNP and SV F1 across read depths, with and without Hi-C](figures
 
 [![Switch and Hamming error rates across read depths](figures/mhc_phasing.png)](figures/mhc_phasing.svg)
 
-**Figure 2. Phasing error.** We compare switch error rate (left) and Hamming error rate (right), both in percent. Lower values indicate fewer errors. Hamming error is evaluated across each output haplotype. VG + HapCUT2 at 2× has no evaluable diploid phase assignment; hifiasm at 2× HiFi alone has no diploid output. We mark their unavailable phasing metrics NA.
+**Figure 2. Phasing error.** We compare switch error rate (left) and Hamming error rate (right), both in percent. Lower values indicate fewer errors. We evaluate Hamming error rate across each output haplotype. VG + HapCUT2 at 2× has no evaluable diploid phase assignment; hifiasm at 2× HiFi alone has no diploid output. We mark their unavailable phasing metrics NA.
 
 [![Phase-block N50 across read depths, with and without Hi-C](figures/mhc_phase_block_n50.png)](figures/mhc_phase_block_n50.svg)
 
-**Figure 3. Phase-block N50.** We calculate N50 from phase blocks defined using parental-specific markers from the T2T HG002 Q100 v1.1 assembly, with the same Merqury parameters for every method. Higher values indicate longer phase blocks. N50 measures block length; Figure 2 separately measures phase errors and orientation across the output pair.
+**Figure 3. Phase-block N50.** We calculate N50 from phase blocks defined using parental-specific markers from the T2T HG002 Q100 v1.1 assembly, with the same Merqury parameters for every method. Higher values indicate longer phase blocks. N50 measures block length; Figure 2 separately reports switch and Hamming error rates.
 
 [![Recovery of individual gene copies and both copies of a gene, without and with Hi-C](figures/mhc_gene_recovery.png)](figures/mhc_gene_recovery.svg)
 
@@ -134,10 +135,22 @@ def generate(path, blog, qv, genes):
         'Total denotes 65.01× Illumina, 38.08× HiFi and 57.50× Hi-C.\n\n'
         + '\n'.join(table) + '\n\n' + notes + '\n')
     content = blog.read_text()
-    start, end = '<!-- BEGIN GENERATED RESULTS -->', '<!-- END GENERATED RESULTS -->'
-    a, b = content.index(start) + len(start), content.index(end)
     figures = FIGURES.replace('@@GENE_PAIR_TABLE@@', gene_pair_table(gene_rows))
-    blog.write_text(content[:a] + '\n' + figures + content[b:])
+    if '<!-- BEGIN GENERATED FIGURE 1 -->' in content:
+        blocks = re.split(r'(?=^\[!\[)', figures.strip(), flags=re.MULTILINE)
+        blocks = [block.strip() for block in blocks if block.strip()]
+        assert len(blocks) == 7
+        for number, block in enumerate(blocks, 1):
+            start = f'<!-- BEGIN GENERATED FIGURE {number} -->'
+            end = f'<!-- END GENERATED FIGURE {number} -->'
+            assert content.count(start) == content.count(end) == 1
+            a, b = content.index(start) + len(start), content.index(end)
+            content = content[:a] + '\n' + block + '\n' + content[b:]
+    else:
+        start, end = '<!-- BEGIN GENERATED RESULTS -->', '<!-- END GENERATED RESULTS -->'
+        a, b = content.index(start) + len(start), content.index(end)
+        content = content[:a] + '\n' + figures + content[b:]
+    blog.write_text(content)
 
     flat=[]
     for row in rows:
