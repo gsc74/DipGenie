@@ -13,9 +13,10 @@ import math
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument('--length', type=int, required=True, help='chromosome length L in bp')
 parser.add_argument('--rate', type=float, required=True, help='recombination rate r per bp (e.g. 1.12e-8)')
-parser.add_argument('--haplotypes', type=int, default=51,
-                    help='panel haplotypes H used by DipGenie (default 51: the reference and 25 samples)')
-parser.add_argument('--ne', type=float, default=5000, help='effective population size Ne (default 5000)')
+parser.add_argument('--haplotypes', type=int, default=101,
+                    help='panel haplotypes H used by DipGenie (default 101: --top-h, the reference and 50 samples)')
+parser.add_argument('--ne', type=float, default=9809,
+                    help='effective population size Ne (default 9809, within 622-10,437 from Park 2011)')
 a = parser.parse_args()
 if a.length < 2 or a.rate <= 0 or a.haplotypes < 2 or a.ne <= 0:
     parser.error('length >= 2, rate > 0, haplotypes >= 2 and ne > 0 are required')

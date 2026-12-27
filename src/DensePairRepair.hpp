@@ -51,27 +51,25 @@ template<class Trace> DensePairResult solve(const std::vector<std::vector<Score>
             // A predecessor included with excess allowance is dominated by
             // its entry at the true charge: previous values are monotone in r.
             // Thus the stored predecessor also traces back at its true charge.
+            // One pass per previous row q computes its row, column and global maxima
+            // (same Best ordering as the per-r scans), shared by resource rows q+1, q+2.
+            const size_t Hs=size_t(H);
+            std::vector<Best> rmax,cmax,gmax;
+            rmax.assign(size_t(R)*Hs,Best{});cmax.assign(size_t(R)*Hs,Best{});gmax.assign(size_t(R),Best{});
+            pool.for_each(size_t(R),[&](size_t q){
+                const auto*prior=previous.data()+q*D;Best*rq=rmax.data()+q*Hs;Best*cq=cmax.data()+q*Hs;Best any;
+                for(int a=0;a<H;++a)for(int b=0;b<H;++b) {
+                    const uint32_t z=uint32_t(a*H+b);const Best v{prior[z],z};
+                    if(better(v,rq[a]))rq[a]=v;
+                    if(better(v,cq[b]))cq[b]=v;
+                    if(better(v,any))any=v;
+                }
+                gmax[q]=any;
+            });
             pool.for_each((size_t(R)+16)/16,[&](size_t task){
-                std::vector<Best> rows(H),cols(H);
                 for(int r=int(task*16);r<=std::min(R,int((task+1)*16-1));++r) {
-                    if(r) {
-                        std::fill(rows.begin(),rows.end(),Best{});
-                        std::fill(cols.begin(),cols.end(),Best{});
-                        const auto*prior=previous.data()+size_t(r-1)*D;
-                        for(int a=0;a<H;++a)for(int b=0;b<H;++b) {
-                            const uint32_t z=uint32_t(a*H+b);const Best v{prior[z],z};
-                            if(better(v,rows[a]))rows[a]=v;
-                            if(better(v,cols[b]))cols[b]=v;
-                        }
-                    }
-                    Best any;
-                    if(r>=2) {
-                        const auto*prior=previous.data()+size_t(r-2)*D;
-                        for(size_t z=0;z<D;++z) {
-                            const Best v{prior[z],uint32_t(z)};
-                            if(better(v,any))any=v;
-                        }
-                    }
+                    const Best*rows=r?rmax.data()+size_t(r-1)*Hs:nullptr;const Best*cols=r?cmax.data()+size_t(r-1)*Hs:nullptr;
+                    const Best any=r>=2?gmax[size_t(r-2)]:Best{};
                     for(int a=0;a<H;++a)for(int b=0;b<H;++b) {
                         const uint32_t z=uint32_t(a*H+b),rev=uint32_t(b*H+a);
                         Best best{previous[size_t(r)*D+z],z};

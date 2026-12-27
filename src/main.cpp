@@ -1,19 +1,21 @@
+#include <fstream>
 #include "Inference.hpp"
 #include "InputGraph.hpp"
 #include "DipcallRunner.hpp"
 #include "VariantOutput.hpp"
+#include "RecombinationBudget.hpp"
 #include <chrono>
 #include <iostream>
 #include <set>
 
-#define DIPGENIE_VERSION "2.0"
+#define DIPGENIE_VERSION "2.1"
 
 namespace fs=std::filesystem;
 int main(int argc,char**argv)try {
     std::map<std::string,std::string> args;
     const std::set<std::string> flags={"--sr","--hic"};
     const std::set<std::string> values={"--gfa","--gindex","--vcf","--reference","--REF","--out","--write-index",
-        "--r1","--r2","--h1","--h2","--sample","--output-vcf","-t","-R"};
+        "--r1","--r2","--h1","--h2","--sample","--output-vcf","--top-h","--dump-gfa","--lambda","--R-tsv","--ne","-t","-R"};
     for(int i=1;i<argc;++i) {
         std::string key=argv[i],attached;
         if(key.size()>2&&(key.rfind("-t",0)==0||key.rfind("-R",0)==0)) {
@@ -29,7 +31,11 @@ int main(int argc,char**argv)try {
                 "  Paired reads are localized on the graph; no external read mapper is required.\n"
                 "  Combine --sr and --hic for both libraries. GFA supports cycles.\n"
                 "  --output-vcf calls.vcf.gz --sample HG002 also writes phased variant calls.\n"
-                "  -R is a shared recombination budget per component; default 18.\n";
+                "  -R is a shared recombination budget per component; default 18.\n"
+                "  -R auto derives R per component from the built-in human rate table (Jensen-Seaman et al. 2004);\n"
+                "  --R-tsv rates.tsv (name<TAB>cM/Mb) supplies the table; --ne N sets Ne (default 9809).\n"
+                "  --top-h N sets the panel path cap including REF; 0 retains all paths (default 101).\n"
+                "  --lambda X linkage-score weight, e.g. 0.5 (fractions such as 1/2 also work; default 1); --dump-gfa out.gfa writes the joined input graph.\n";
             return 0;
         }
         if(key=="--version"){std::cout<<"DipGenie version: " DIPGENIE_VERSION "\n";return 0;}
@@ -50,7 +56,13 @@ int main(int argc,char**argv)try {
         if(end!=args.at(key).size()||value<minimum)throw std::invalid_argument("Invalid value: "+key);
         return value;
     };
-    const int threads=positive("-t",1,1);(void)positive("-R",18,0);
+    const int threads=positive("-t",1,1);if(!(args.count("-R")&&args.at("-R")=="auto"))(void)positive("-R",18,0);
+    if(args.count("--R-tsv")&&args.count("-R")&&args.at("-R")!="auto")throw std::invalid_argument("--R-tsv derives R; omit -R or use -R auto");
+    if(args.count("--ne")&&!args.count("--R-tsv")&&!(args.count("-R")&&args.at("-R")=="auto"))throw std::invalid_argument("--ne requires -R auto or --R-tsv");
+    if(args.count("--R-tsv"))(void)hic::recombination::load(args.at("--R-tsv"));
+    const int top_h=positive("--top-h",101,0);
+    if(top_h && (top_h<3 || top_h%2==0))throw std::invalid_argument("--top-h must be 0 or an odd integer >= 3");
+    if(args.count("--lambda"))setenv("DIPGENIE_LAMBDA",args.at("--lambda").c_str(),1);
     auto read_graph=[&] {
         const auto start=std::chrono::steady_clock::now();
         std::cerr<<"[M::DipGenie] reading graph input\n";
@@ -59,6 +71,25 @@ int main(int argc,char**argv)try {
                  <<" seconds="<<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<'\n';
         return input;
     };
+    if(args.count("--dump-gfa")) {
+        // Writes the graph exactly as inference sees it (after component split and
+        // broken-haplotype joining): S, L and P lines, one file per run.
+        auto input=read_graph();std::ofstream f(args.at("--dump-gfa"));
+        if(!f)throw std::runtime_error("Cannot write --dump-gfa");
+        f<<"H\tVN:Z:1.0\n";
+        for(size_t c=0;c<input.references.size();++c) {
+            auto g=input.load(c);const std::string tag="c"+std::to_string(c)+"_";
+            for(size_t v=0;v<g.labels.size();++v)f<<"S\t"<<tag<<g.names[v]<<'\t'<<g.labels[v]<<'\n';
+            for(auto e:g.edges){const uint32_t a=uint32_t(e>>32),b=uint32_t(e);
+                f<<"L\t"<<tag<<g.names[a/2]<<'\t'<<((a&1)?'-':'+')<<'\t'<<tag<<g.names[b/2]<<'\t'<<((b&1)?'-':'+')<<"\t0M\n";}
+            for(const auto&p:g.paths){f<<"P\t"<<p.name<<'\t';
+                for(size_t i=0;i<p.walk.size();++i)f<<(i?",":"")<<tag<<g.names[p.walk[i]/2]<<((p.walk[i]&1)?'-':'+');
+                f<<"\t*\n";}
+            std::cerr<<"[M::DipGenie] dumped component="<<input.references[c].name<<" vertices="<<g.labels.size()<<" paths="<<g.paths.size()<<'\n';
+        }
+        f.close();if(!f)throw std::runtime_error("--dump-gfa write failed");
+        return 0;
+    }
     if(args.count("--write-index")) {
         if(args.count("--sr")||args.count("--hic")||args.count("--out")||args.count("--output-vcf"))
             throw std::invalid_argument("Index construction does not perform inference");

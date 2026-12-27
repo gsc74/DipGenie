@@ -1,0 +1,32 @@
+--- a/bgzf.c
++++ b/bgzf.c
+@@ -148,7 +148,6 @@
+ BGZF *bgzf_open(const char *path, const char *mode)
+ {
+ 	BGZF *fp = 0;
+-	assert(compressBound(BGZF_BLOCK_SIZE) < BGZF_MAX_BLOCK_SIZE);
+ 	if (strchr(mode, 'r') || strchr(mode, 'R')) {
+ 		_bgzf_file_t fpr;
+ 		if ((fpr = _bgzf_open(path, "r")) == 0) return 0;
+@@ -167,7 +166,6 @@
+ BGZF *bgzf_dopen(int fd, const char *mode)
+ {
+ 	BGZF *fp = 0;
+-	assert(compressBound(BGZF_BLOCK_SIZE) < BGZF_MAX_BLOCK_SIZE);
+ 	if (strchr(mode, 'r') || strchr(mode, 'R')) {
+ 		_bgzf_file_t fpr;
+ 		if ((fpr = _bgzf_dopen(fd, "r")) == 0) return 0;
+@@ -196,7 +194,12 @@
+ 	zs.next_out = dst + BLOCK_HEADER_LENGTH;
+ 	zs.avail_out = *dlen - BLOCK_HEADER_LENGTH - BLOCK_FOOTER_LENGTH;
+ 	if (deflateInit2(&zs, level, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) return -1; // -15 to disable zlib header/footer
+-	if (deflate(&zs, Z_FINISH) != Z_STREAM_END) return -1;
++	if (deflate(&zs, Z_FINISH) != Z_STREAM_END) {
++		// zlib-ng may expand incompressible data beyond the block; stored deflate always fits.
++		deflateEnd(&zs);
++		if (level == 0) return -1;
++		return bgzf_compress(_dst, dlen, src, slen, 0);
++	}
+ 	if (deflateEnd(&zs) != Z_OK) return -1;
+ 	*dlen = zs.total_out + BLOCK_HEADER_LENGTH + BLOCK_FOOTER_LENGTH;
+ 	// write the header

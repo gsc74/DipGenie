@@ -233,15 +233,25 @@ inline Report move(const PresenceModel&m,Result&result,size_t span,int threads) 
     }
     std::vector<std::vector<Score>> local(blocks.size());
     pool.for_each(blocks.size(),[&](size_t b) {
-        local[b].resize(blocks[b].choices.size());
-        for(size_t i=0;i<blocks[b].choices.size();++i) {
-            const int z=blocks[b].choices[i];Score value=0;
-            for(size_t x:owned[b]) {
-                const auto p=m.signature(masks[x],z);
-                value+=2*phase_reward_scale*m.weights.genotype*PresenceModel::genotype_reward(m.targets[x],p)+field[x]*phase_orientation(p);
-            }
-            for(size_t c:internal[b]) {const auto&e=m.contacts[c];value+=2*e.units*m.weights.contact*phase_factor(m.signature(masks[e.x],z),m.signature(masks[e.y],z),e.relation,e.panel,m.neutral_phase,m.presence_phase);}
-            local[b][i]=value;
+        // Same integer sums as the per-choice loop, accumulated per target over all
+        // donor pairs (choices are the identity 0..D-1) using per-target lookup tables.
+        const size_t D=blocks[b].choices.size();const int H=m.H;
+        for(size_t i=0;i<D;++i)if(blocks[b].choices[i]!=int(i))throw std::logic_error("global repair choices");
+        auto&out=local[b];out.assign(D,0);
+        std::vector<unsigned char> bits_x(static_cast<size_t>(H)),bits_y(static_cast<size_t>(H));
+        auto load=[&](const DonorMask&mk,std::vector<unsigned char>&bits){for(int h=0;h<H;++h)bits[size_t(h)]=mk.test(size_t(h));};
+        for(size_t x:owned[b]) {
+            load(masks[x],bits_x);Score val[4];
+            for(unsigned p=0;p<4;++p)val[p]=2*phase_reward_scale*m.weights.genotype*PresenceModel::genotype_reward(m.targets[x],(unsigned char)p)+field[x]*phase_orientation((unsigned char)p);
+            for(int a=0;a<H;++a){const unsigned ba=bits_x[size_t(a)];Score*row=out.data()+size_t(a)*size_t(H);
+                for(int c=0;c<H;++c)row[c]+=val[ba+2*bits_x[size_t(c)]];}
+        }
+        for(size_t ci:internal[b]) {
+            const auto&e=m.contacts[ci];load(masks[e.x],bits_x);load(masks[e.y],bits_y);Score val[16];
+            for(unsigned px=0;px<4;++px)for(unsigned py=0;py<4;++py)
+                val[4*px+py]=2*e.units*m.weights.contact*phase_factor((unsigned char)px,(unsigned char)py,e.relation,e.panel,m.neutral_phase,m.presence_phase);
+            for(int a=0;a<H;++a){const unsigned xa=bits_x[size_t(a)],ya=bits_y[size_t(a)];Score*row=out.data()+size_t(a)*size_t(H);
+                for(int c=0;c<H;++c)row[c]+=val[4*(xa+2*bits_x[size_t(c)])+(ya+2*bits_y[size_t(c)])];}
         }
     });
     auto fixed=repair(m,blocks,local,threads);report.trace_bytes=fixed.trace_bytes;

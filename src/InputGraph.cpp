@@ -2,6 +2,10 @@
 #include "PanGenieVcf.hpp"
 #include <numeric>
 #include <set>
+#include <algorithm>
+#include <iostream>
+#include <unordered_map>
+#include <map>
 
 namespace hic {
 namespace {
@@ -58,6 +62,58 @@ NativeGraph vcf_graph(const std::string&vcf,const std::string&reference) {
     }
     return result;
 }
+// Broken haplotypes: a sample haplotype (PanSN sample#hap) represented by several
+// path fragments in one component is joined into a single path, as for missing VCF
+// alleles: consecutive fragments are bridged by a new single-base 'N' vertex with
+// links fragment_end -> N -> next_fragment_start. Existing vertices and links are
+// unchanged, so every other haplotype keeps its walk. Fragments are ordered by the
+// first reference-path position they visit (input order breaks ties / unanchored).
+void join_broken_haplotypes(NativeGraph&part) {
+    if(part.paths.size()<2)return;
+    auto key_of=[](const std::string&name)->std::string {
+        const size_t a=name.find('#');if(a==std::string::npos)return {};
+        const size_t b=name.find('#',a+1);if(b==std::string::npos)return {};
+        return name.substr(0,b);
+    };
+    std::unordered_map<uint32_t,size_t> ref_position;
+    for(size_t i=0;i<part.paths[0].walk.size();++i)ref_position.emplace(part.paths[0].walk[i]/2,i);
+    std::map<std::string,std::vector<size_t>> groups;std::vector<std::string> order;
+    for(size_t h=1;h<part.paths.size();++h) {
+        const auto key=key_of(part.paths[h].name);if(key.empty())continue;
+        auto[it,inserted]=groups.emplace(key,std::vector<size_t>{});if(inserted)order.push_back(key);
+        it->second.push_back(h);
+    }
+    std::vector<NativeGraph::Path> joined_paths{std::move(part.paths[0])};
+    std::vector<unsigned char> consumed(part.paths.size(),0);
+    size_t gaps=0;
+    for(size_t h=1;h<part.paths.size();++h) {
+        if(consumed[h])continue;
+        const auto key=key_of(part.paths[h].name);
+        if(key.empty()||groups.at(key).size()<2){joined_paths.push_back(std::move(part.paths[h]));consumed[h]=1;continue;}
+        auto members=groups.at(key);
+        auto anchor=[&](size_t m){for(uint32_t v:part.paths[m].walk){auto f=ref_position.find(v/2);if(f!=ref_position.end())return f->second;}return SIZE_MAX;};
+        std::vector<std::pair<size_t,size_t>> ranked;for(size_t m:members)ranked.push_back({anchor(m),m});
+        std::stable_sort(ranked.begin(),ranked.end(),[](const auto&a,const auto&b){return a.first<b.first;});
+        NativeGraph::Path p;p.name=part.paths[ranked.front().second].name;
+        // Name the joined haplotype by its PanSN sample#hap plus the first fragment's contig field.
+        {const size_t c=p.name.find('#',key.size()+1);p.name=c==std::string::npos?p.name:p.name.substr(0,c);}
+        for(size_t r=0;r<ranked.size();++r) {
+            auto&w=part.paths[ranked[r].second].walk;
+            if(r) {
+                const uint32_t n=uint32_t(part.labels.size());
+                part.labels.push_back("N");part.names.push_back("join_N_"+std::to_string(gaps++)+"_"+key);
+                const uint32_t prev=p.walk.back(),gap=2*n,next=w.front();
+                part.edges.insert(NativeGraph::edge(prev,gap));part.edges.insert(NativeGraph::edge(gap^1,prev^1));
+                part.edges.insert(NativeGraph::edge(gap,next));part.edges.insert(NativeGraph::edge(next^1,gap^1));
+                p.walk.push_back(gap);
+            }
+            p.walk.insert(p.walk.end(),w.begin(),w.end());consumed[ranked[r].second]=1;
+        }
+        joined_paths.push_back(std::move(p));
+    }
+    part.paths=std::move(joined_paths);
+    if(gaps)std::cerr<<"[M::DipGenie] joined broken haplotype fragments: N-gap vertices="<<gaps<<'\n';
+}
 GraphInput split(NativeGraph g,const std::set<std::string>&reference_names,const std::string&prefix) {
     const size_t V=g.labels.size();std::vector<uint32_t> parent(V);
     std::iota(parent.begin(),parent.end(),0);
@@ -89,8 +145,15 @@ GraphInput split(NativeGraph g,const std::set<std::string>&reference_names,const
             const auto&name=part.paths[h].name;
             if(reference_names.count(name)||(!prefix.empty()&&(name==prefix||name.rfind(prefix+"#",0)==0)))hits.push_back(h);
         }
+        if(hits.empty()) {
+            // e.g. unplaced contigs: no reference coordinates, so no inference component.
+            std::cerr<<"[W::DipGenie] skipping graph component without a --REF path: paths="<<part.paths.size()
+                     <<" first="<<part.paths[0].name<<'\n';
+            continue;
+        }
         if(hits.size()!=1)throw std::runtime_error("Each component requires exactly one complete --REF path");
         std::swap(part.paths[0],part.paths[hits[0]]);
+        join_broken_haplotypes(part);
         input.references.push_back({part.paths[0].name,part.spell(0)});storage->push_back(std::move(part));
     }
     if(storage->empty())throw std::runtime_error("No graph components with panel walks");

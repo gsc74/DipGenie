@@ -1,6 +1,8 @@
 #pragma once
 #include "GlobalPhaseMove.hpp"
 #include <unordered_map>
+#include <tuple>
+#include <omp.h>
 
 namespace hic::free_orientation {
 // Exact orientation local search for the unordered-pair charge.
@@ -53,6 +55,35 @@ public:
         for(size_t x=0;x<T;++x)presence[x]=(c0[x]>0)|((c1[x]>0)<<1);
     }
     unsigned char now(size_t x)const{return presence[x];}
+    struct Scratch {std::vector<int32_t> d0,d1;std::vector<unsigned char> flag;std::vector<uint32_t> touched;};
+    // Read-only twin of flip(first,last,false): identical arithmetic, caller-owned scratch.
+    Score evaluate(int first,int last,Scratch&w)const {
+        const size_t T=presence.size();
+        if(w.d0.size()!=T){w.d0.assign(T,0);w.d1.assign(T,0);w.flag.assign(T,0);}
+        w.touched.clear();
+        for(int b=first;b<last;++b)for(size_t i=occ_begin[b];i<occ_begin[b+1];++i){
+            const uint32_t x=occ[i].first;const auto s=m.signature(occ[i].second,path[b]);
+            const int a=s&1,c=s>>1;
+            if(!w.flag[x]){w.flag[x]=1;w.touched.push_back(x);}
+            w.d0[x]+=c-a;w.d1[x]+=a-c;
+        }
+        auto after=[&](size_t x){return (unsigned char)((c0[x]+w.d0[x]>0)|((c1[x]+w.d1[x]>0)<<1));};
+        Score delta=0;
+        for(uint32_t x:w.touched){
+            const auto p=presence[x],q=after(x);if(p==q)continue;
+            delta+=target_value(x,q)-target_value(x,p);
+            for(size_t k=adj_begin[x];k<adj_begin[x+1];++k){
+                const auto&e=m.contacts[adj[k]];const size_t y=e.x==x?e.y:e.x;
+                const bool other=w.flag[y]&&after(y)!=presence[y];
+                if(other&&y<x)continue;
+                const auto py=presence[y],qy=other?after(y):py;
+                const auto [ox,oy,nx,ny]=e.x==x?std::tuple{p,py,q,qy}:std::tuple{py,p,qy,q};
+                delta+=contact_value(e,nx,ny)-contact_value(e,ox,oy);
+            }
+        }
+        for(uint32_t x:w.touched){w.d0[x]=w.d1[x]=0;w.flag[x]=0;}
+        return delta;
+    }
     // Exact objective change of exchanging donors on segments [first,last).
     // commit=true applies it.
     Score flip(int first,int last,bool commit) {
@@ -124,11 +155,25 @@ inline Report improve(const PresenceModel&m,Result&result,int rounds=24,size_t p
         if(found.size()>per_round)found.resize(per_round);
         report.candidates+=found.size();
         size_t accepted=0;
-        for(const auto&c:found){
-            const int first=nodes[c.lo],last=nodes[c.hi]+1;
-            ++report.evaluated;
-            const Score delta=state.flip(first,last,false);
-            if(delta>0){state.flip(first,last,true);result.score+=delta;++accepted;report.flipped_segments+=size_t(last-first);}
+        // Same sequential acceptance as before: candidate j is judged in the state
+        // left by the accepted candidates before it. Deltas of pending candidates are
+        // computed in parallel against the current state and recomputed after each commit.
+        report.evaluated+=found.size();
+        std::vector<Score> deltas(found.size());
+        size_t pos=0;
+        while(pos<found.size()) {
+            const size_t window=std::max<size_t>(1,size_t(omp_get_max_threads()));
+            const long long n=(long long)std::min(found.size(),pos+window);
+            #pragma omp parallel for schedule(dynamic,1)
+            for(long long j=(long long)pos;j<n;++j) {
+                thread_local State::Scratch scratch;
+                deltas[size_t(j)]=state.evaluate(nodes[found[size_t(j)].lo],nodes[found[size_t(j)].hi]+1,scratch);
+            }
+            size_t j=pos;while(j<size_t(n)&&deltas[j]<=0)++j;
+            if(j==size_t(n)){pos=size_t(n);continue;}
+            const int first=nodes[found[j].lo],last=nodes[found[j].hi]+1;
+            state.flip(first,last,true);result.score+=deltas[j];++accepted;report.flipped_segments+=size_t(last-first);
+            pos=j+1;
         }
         report.accepted+=accepted;
         if(!accepted)break;

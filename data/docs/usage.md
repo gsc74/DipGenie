@@ -4,7 +4,7 @@ Build instructions and a quick start are in the [README](../../README.md).
 
 ## Input
 
-- A sequence-labelled GFA (v1.1) with complete panel haplotypes as `P` (path) or `W` (walk, PanSN `sample#hap#contig`) lines and zero-overlap links; acyclic and cyclic graphs are supported. Use `--REF` to identify the reference path or sample prefix, resolving to one path per component.
+- A sequence-labelled GFA (v1.1) with panel haplotypes as `P` or `W` (PanSN `sample#hap#contig`) lines and zero-overlap links; acyclic or cyclic. `--REF` names the reference path or sample prefix. Fragments of one haplotype in a component are joined by single-base `N` vertices; components without a `--REF` path are skipped.
 - A phased, non-overlapping, sequence-resolved panel VCF and its reference FASTA. Symbolic alleles and overlapping records must be resolved during panel preparation.
 - A saved graph index. The complete reference is stored in the index; no separate reference argument is needed for inference or dipcall calling.
 
@@ -31,13 +31,43 @@ Hi-C:
 ./DipGenie --gindex panel.gindex --hic -h1 HiC.R1.fastq.gz -h2 HiC.R2.fastq.gz -t8 -R18 --out run
 ```
 
-Both libraries:
+Short reads and Hi-C:
 
 ```bash
 ./DipGenie --gindex panel.gindex --sr -r1 SR.R1.fastq.gz -r2 SR.R2.fastq.gz --hic -h1 HiC.R1.fastq.gz -h2 HiC.R2.fastq.gz -t8 -R18 --out run
 ```
 
-Use separate `-t 8 -R 18` arguments if preferred. `-R` is a **shared recombination budget for the two haplotypes of each component**, not a per-haplotype budget; the emitted haplotypes can contain more switches than `-R`, because exchanging the two haplotypes is not counted. The default is 18; chromosome-scale runs should set a budget for their chromosome. Long-read modes are not supported.
+Long-read modes are not supported.
+
+## Options
+
+| Option | Meaning |
+|---|---|
+| `--out DIR` | New output directory |
+| `-t N` | Threads (default 1) |
+| `-R N` | Recombination budget per component, shared by both haplotypes (default 18) |
+| `-R auto` | R per chromosome from the built-in human rates |
+| `--R-tsv FILE` | R per chromosome from `name<TAB>cM/Mb` |
+| `--ne N` | Ne for `-R auto` / `--R-tsv` (default 9809) |
+| `--top-h N` | Panel paths kept per component, including the reference (default 101; 0 = all) |
+| `--lambda X` | Linkage score weight, e.g. `0.5` (default 1; 0 removes read-pair and Hi-C linkage). Fractions such as `1/2` also work. |
+| `--sample NAME` | Sample name in FASTA and VCF (default `SAMPLE`) |
+| `--output-vcf FILE` | Also write phased calls (`.vcf` or `.vcf.gz`) |
+| `--dump-gfa FILE` | Write the input graph after joining broken paths |
+
+## Choosing `-R`
+
+R = 2·round(E[R]), E[R] = (L − 1)(H − 1)/H · (1 − exp(−4·Ne·r/H)) (Li–Stephens), with chromosome length L, H = `--top-h`, Ne = 9,809 ([Park 2011](https://doi.org/10.1017/S0016672310000558): 622–10,437) and rate r per bp. A [helper script](../../scripts/compute_R.py) computes it:
+
+```bash
+python3 scripts/compute_R.py --length 248387328 --rate 1.12e-8    # CHM13 chr1: 2140
+```
+
+`-R auto` and `--R-tsv` do this for every component, matching the rate by component name or its last PanSN field (`CHM13#0#chr1` → `chr1`). The built-in rates are Table 1 of [Jensen-Seaman et al. 2004](https://doi.org/10.1101/gr.1970304) (chr1–22, chrX; [rate table](../../test/human_recomb_rate.tsv)); chrY gets R = 0. An [MHC rate file](../../test/MHC_recomb_rate.tsv) gives the MHC rate (0.46 cM/Mb, [Sun et al. 2022](https://doi.org/10.1016/j.jgg.2022.03.006)), i.e. `-R 18`. The chosen R is in `run.tsv`.
+
+## Reads
+
+Paired FASTQ (plain or gzipped), one file per mate, same order; mate names may end in `/1`, `/2`. Reads are at most 1,024 bp.
 
 DipGenie places paired reads on the graph itself; no read mapper, SAM/BAM or
 contact file is needed.
@@ -96,4 +126,4 @@ python3 test/joint/assembly_parity.py build/test_assembly_calling --kit /path/to
 python3 test/joint/variant_output_parity.py build/test_assembly_calling --bcftools /path/to/bcftools
 ```
 
-Experiment scripts are under [data/expts](../expts). [Chromosome_1](../expts/Chromosome_1) runs the HG002 chromosome-1 benchmark (HG002 chr1, HPRC v2 panel, SR + Hi-C, DipGenie v2 versus VG/PanGenie + HapCUT2), from download to evaluation.
+The [paper benchmarks](../expts/Reproduce) (HG002 chromosome 1 and the MHC) can be reproduced from download to evaluation.

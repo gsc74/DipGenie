@@ -10,6 +10,10 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
+#include <cstdlib>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace hic {
 // Persistent, sleeping workers for independent destination rows. The caller
@@ -72,6 +76,7 @@ public:
     template<class F> void for_each(size_t count,F&&function) {
         if(!count)return;
         if(workers_.empty()||count==1){for(size_t i=0;i<count;++i)function(i);return;}
+
         task_=std::forward<F>(function);count_=count;failure_=nullptr;
         next_.store(0,std::memory_order_relaxed);failed_.store(false,std::memory_order_relaxed);
         const size_t helpers=std::min(workers_.size(),count-1);

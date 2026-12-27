@@ -1,4 +1,7 @@
 #pragma once
+#include <array>
+#include <thread>
+#include <future>
 #include "NativeGraph.hpp"
 #include "PresenceDP.hpp"
 #include "ShardedWords.hpp"
@@ -364,7 +367,9 @@ inline RawEvidence read_evidence(SequenceIndex&index,const std::string&r1,const 
     // Keep the original word-based owner, but carry resolved target IDs so
     // neither count reduction needs a second word->target hash lookup.
     auto target_owner=[&](uint64_t id){return owner(index.targets[size_t(id)].word);};
-    constexpr size_t batch_pairs=4096,task_pairs=64;
+    // Larger batches balance work across threads; reductions are order-preserving,
+    // so results are independent of the batch size.
+    constexpr size_t batch_pairs=32768,task_pairs=64;
     struct Pair {std::string id;InputContact contact;bool phase=false;};
     struct Task {
         ShardedWords words,targets,occurrences;
@@ -373,15 +378,23 @@ inline RawEvidence read_evidence(SequenceIndex&index,const std::string&r1,const 
         uint64_t target_votes=0,minimizer_votes=0;
     };
     std::vector<Task> tasks((batch_pairs+task_pairs-1)/task_pairs);
+    // Read the next batch on two background threads while the current batch is processed.
+    using Batch=std::array<std::vector<FastqRead>,2>;
+    auto load=[&inputs,batch_pairs]() {
+        Batch b;
+        auto fill=[&](size_t side){b[side].reserve(batch_pairs);FastqRead next;
+            while(b[side].size()<batch_pairs&&inputs[side].next(next))b[side].push_back(std::move(next));};
+        std::thread other(fill,size_t(1));
+        try{fill(0);}catch(...){other.join();throw;}
+        other.join();
+        return b;
+    };
+    std::future<Batch> prefetch=std::async(std::launch::async,load);
     for(;;) {
-        std::vector<FastqRead> reads[2];
-        pool.for_each(2,[&](size_t side) {
-            reads[side].reserve(batch_pairs);
-            FastqRead next;
-            while(reads[side].size()<batch_pairs&&inputs[side].next(next))
-                reads[side].push_back(std::move(next));
-        });
+        Batch loaded=prefetch.get();
+        std::vector<FastqRead> reads[2]={std::move(loaded[0]),std::move(loaded[1])};
         if(reads[0].size()!=reads[1].size())throw std::runtime_error("Different mate counts");
+        if(!reads[0].empty())prefetch=std::async(std::launch::async,load);
         const size_t n=reads[0].size();if(!n)break;
         if(n>UINT64_MAX-result.pairs)throw std::overflow_error("Read pair count");
         result.pairs+=n;

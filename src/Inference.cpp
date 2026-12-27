@@ -14,6 +14,7 @@
 #include <iomanip>
 
 #include "Inference.hpp"
+#include "RecombinationBudget.hpp"
 
 int hic::infer_component(std::map<std::string,std::string> args, std::vector<ReadLibrary> libraries, NativeGraph graph) {
     const std::string sample=args.count("--sample")?args.at("--sample"):"SAMPLE";
@@ -26,7 +27,25 @@ int hic::infer_component(std::map<std::string,std::string> args, std::vector<Rea
         if(end!=args.at(key).size())throw std::invalid_argument("Invalid integer: "+key);
         return n;
     };
-    const int threads=integer("-t",1),budget=integer("-R",18);
+    const int threads=integer("-t",1);
+    // -R auto or --R-tsv: per-component budget from the chromosome rate table,
+    // its reference length, the retained panel size (--top-h) and --ne.
+    const bool auto_budget=args.count("--R-tsv")||(args.count("-R")&&args.at("-R")=="auto");
+    hic::recombination::Budget derived;
+    if(auto_budget) {
+        if(graph.paths.empty())throw std::runtime_error("Component has no paths");
+        uint64_t length=0;for(auto v:graph.paths[0].walk)length+=graph.labels[v/2].size();
+        const int cap=integer("--top-h",101);
+        const size_t H=cap?std::min(size_t(cap),graph.paths.size()):graph.paths.size();
+        double ne=9809;
+        if(args.count("--ne")){size_t end=0;ne=std::stod(args.at("--ne"),&end);if(end!=args.at("--ne").size())throw std::invalid_argument("Invalid --ne");}
+        derived=hic::recombination::compute(hic::recombination::load(args.count("--R-tsv")?args.at("--R-tsv"):""),
+                                            graph.paths[0].name,length,H,ne);
+        std::cerr<<"[M::DipGenie] recombination budget: component="<<graph.paths[0].name<<" key="<<derived.key
+                 <<" rate_cM_per_Mb="<<derived.rate<<" L="<<length<<" H="<<H<<" Ne="<<ne
+                 <<" E[R]="<<derived.expected<<" R="<<derived.R<<(derived.note.empty()?"":" ("+derived.note+")")<<'\n';
+    }
+    const int budget=auto_budget?derived.R:integer("-R",18);
     // Hi-C ends that cross a ligation junction keep their 5'-most unique
     // placement (NativeReadEvidence.hpp).
     if(threads<1||budget<0)throw std::invalid_argument("Invalid threads or recombination budget");
@@ -66,7 +85,7 @@ int hic::infer_component(std::map<std::string,std::string> args, std::vector<Rea
     std::vector<unsigned char> nondiploid_window;   // per 25 kb reference window
     constexpr uint64_t copy_window=25000;
     { // Release graph, evidence, DP storage and audits before assembly calling.
-    log("graph input; objective=three-state-observed-dosage+continuous-paired-and-panel-phase; lambda=1; raw-input-only=yes");
+    log(std::string("graph input; objective=three-state-observed-dosage+continuous-paired-and-panel-phase; lambda=")+(std::getenv("DIPGENIE_LAMBDA")?std::getenv("DIPGENIE_LAMBDA"):"1")+"; raw-input-only=yes");
     if(args.count("--gindex")&&!args.count("--REF"))args["--REF"]=graph.paths.at(0).name;
     log("graph loaded; constructing lexicographic k31/w25 evidence");
     size_t reference_id=SIZE_MAX;
@@ -88,7 +107,12 @@ int hic::infer_component(std::map<std::string,std::string> args, std::vector<Rea
     if(reference_id!=SIZE_MAX&&reference_id!=0)std::swap(graph.paths[0],graph.paths[reference_id]);
     next_stage("panel_selection_and_sequence_index");
     progress.stage("selecting panel and indexing sequence evidence");
-    hic::select_panel(graph,libraries,out,threads);
+    const size_t input_paths=graph.paths.size();
+    const int top_h=integer("--top-h",101);
+    hic::select_panel(graph,libraries,out,threads,top_h?size_t(top_h):input_paths);
+    {std::ofstream f(out/"retained-panel.tsv");f<<"path\n";
+     for(const auto&p:graph.paths)f<<p.name<<'\n';
+     f.close();if(!f)throw std::runtime_error("Cannot write retained panel audit");}
     auto parts=hic::CommonSegments::build(graph,31,threads);
     log("graph parsed: panel="+std::to_string(graph.paths.size())+" joint segments="+std::to_string(parts.blocks()));
     auto index=hic::SequenceIndex::build(graph,parts,31,25,threads);
@@ -506,7 +530,9 @@ int hic::infer_component(std::map<std::string,std::string> args, std::vector<Rea
     // only the full-graph certificate under the final factors is reported.
     const auto segment_upper=segment_upper_override>=0?segment_upper_override:result.upper;result.upper=m.universal_bound();
     std::ofstream metrics(out/"run.tsv");
-    metrics<<"metric\tvalue\nraw_pairs\t"<<raw.pairs<<"\ncontact_pairs\t"<<raw.contact_pairs
+    metrics<<"metric\tvalue\nrecombination_budget\t"<<budget
+           <<"\nrecombination_budget_source\t"<<(auto_budget?(args.count("--R-tsv")?args.at("--R-tsv"):std::string("built-in"))+":"+derived.key:std::string("-R"))
+           <<"\nraw_pairs\t"<<raw.pairs<<"\ncontact_pairs\t"<<raw.contact_pairs
            <<"\ncontact_pairs_definition\tcandidates_before_linkage_admission"
            <<"\ntarget_count_policy\tall_exact_panel_targets_once_per_read_end"
            <<"\ntarget_end_observations\t"<<raw.target_end_observations
@@ -519,7 +545,8 @@ int hic::infer_component(std::map<std::string,std::string> args, std::vector<Rea
            <<"\npanel_supported_boundaries\t"<<prepared.panel.boundaries
            <<"\ncalibration_model\tsingle_segment_panel_copy_NB_cross_segment_presence"
            <<"\npresence_only_targets\t"<<prepared.presence_only_targets
-           <<"\npanel_selection_policy\tlocal_window_read_consistency_25000bp"
+           <<"\npanel_selection_policy\t"<<(graph.paths.size()==input_paths?"all_paths":"local_window_read_consistency_25000bp")
+           <<"\npanel_input_paths\t"<<input_paths<<"\npanel_path_cap\t"<<top_h
            <<"\ncopy_number_policy\tsingle_segment_copy_levels_marginal_posterior"
            <<"\nphase_weight_diagnostic\t"<<phase_weight
            <<"\nrecombination_charge\t"<<(m.free_swaps?"unordered_pair":"ordered")

@@ -1,0 +1,27 @@
+# Human sex-averaged recombination rates (cM/Mb), Table 1 of Jensen-Seaman et al. 2004,
+# Genome Res 14:528-538, doi:10.1101/gr.1970304. Same values as DipGenie -R auto.
+# chrY is absent: it does not recombine outside the pseudoautosomal regions, so R = 0.
+# name<TAB>rate_cM_per_Mb; names match a component name or its last PanSN field (CHM13#0#chr1 -> chr1).
+chr1	1.12
+chr2	1.07
+chr3	1.11
+chr4	1.07
+chr5	1.14
+chr6	1.12
+chr7	1.16
+chr8	1.15
+chr9	1.20
+chr10	1.31
+chr11	1.14
+chr12	1.30
+chr13	1.37
+chr14	1.41
+chr15	1.66
+chr16	1.45
+chr17	1.68
+chr18	1.57
+chr19	1.78
+chr20	1.69
+chr21	2.06
+chr22	2.10
+chrX	1.21

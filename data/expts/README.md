@@ -2,13 +2,6 @@
 
 Build and test DipGenie using the [repository instructions](../../README.md).
 
-- [Chromosome_1](Chromosome_1/README.md): HG002 chromosome 1 benchmark.
-  It covers the download of the HPRC v2 panel, reads, references and GIAB truth;
-  leave-one-out panel filtering; nested SR and Hi-C subsampling (2x to Total);
-  DipGenie v2; VG + HapCUT2 and PanGenie + HapCUT2; evaluation; and the
-  SNP error analysis.
-
-Full runs need the external data listed in
-[sources.tsv](Chromosome_1/01_download/sources.tsv), the comparison tools in
-[config.example.sh](Chromosome_1/config.example.sh), and a Slurm allocation.
-Large inputs and outputs are not committed.
+Scripts that reproduce the results of the DipGenie v2.1 paper: the [chromosome 1 and MHC benchmarks](../../perf.md) and [MHC gene recovery](../docs/mhc_perf.md).
+- [Reproduce/Chromosome_1](Reproduce/Chromosome_1/README.md): HG002 chromosome 1: download of the HPRC release 2 panel, reads, references and GIAB truth; leave-one-out panel filtering; nested short-read and Hi-C subsets (2x to Total); DipGenie v2.1; VG + HapCUT2 and PanGenie + HapCUT2; evaluation; and the SNP error analysis.
+- [Reproduce/MHC](Reproduce/MHC/README.md): HG002 MHC on a cyclic graph: DipGenie v2.1 and VG + HapCUT2, recombination bound and linkage weight sweeps, and gene recovery on four samples with VG, COSIGT and Locityper.

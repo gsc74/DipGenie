@@ -6,12 +6,51 @@
 #include <vector>
 
 namespace hic {
+// Word storage with inline capacity for panels up to 256 donors: avoids a heap
+// pointer chase in test(). Same logical contents/size as std::vector<uint64_t>.
+class SmallWords {
+    static constexpr size_t N=3;
+    uint64_t inl_[N]={0,0,0};
+    std::vector<uint64_t> ext_; // used only when size()>N (then holds all words)
+    size_t n_=0;
+    bool big()const{return n_>N;}
+public:
+    SmallWords()=default;
+    size_t size()const{return n_;}
+    bool empty()const{return n_==0;}
+    const uint64_t* data()const{return big()?ext_.data():inl_;}
+    uint64_t* data(){return big()?ext_.data():inl_;}
+    uint64_t operator[](size_t i)const{return data()[i];}
+    uint64_t& operator[](size_t i){return data()[i];}
+    uint64_t back()const{return data()[n_-1];}
+    uint64_t& back(){return data()[n_-1];}
+    const uint64_t* begin()const{return data();}
+    const uint64_t* end()const{return data()+n_;}
+    void resize(size_t n,uint64_t v=0) {
+        if(n<=N) {
+            if(big()){for(size_t i=0;i<n;++i)inl_[i]=ext_[i];ext_.clear();ext_.shrink_to_fit();}
+            for(size_t i=n_;i<n;++i)inl_[i]=v;
+            for(size_t i=n;i<N;++i)inl_[i]=0;
+        } else {
+            if(!big()){ext_.assign(inl_,inl_+n_);}
+            ext_.resize(n,v);
+        }
+        n_=n;
+    }
+    void assign(size_t n,uint64_t v){resize(0);resize(n,v);}
+    friend bool operator==(const SmallWords&a,const SmallWords&b) {
+        if(a.n_!=b.n_)return false;
+        for(size_t i=0;i<a.n_;++i)if(a[i]!=b[i])return false;
+        return true;
+    }
+};
+
 // Inline first word: existing small panels need no per-mask allocation.
 // Larger panels retain every donor bit rather than truncating or silently
 // selecting a subset. The type stores membership, not path-search history.
 class DonorMask {
     uint64_t low_=0;
-    std::vector<uint64_t> high_;
+    SmallWords high_;
 public:
     DonorMask(uint64_t low=0):low_(low){}
     void set(size_t bit) {

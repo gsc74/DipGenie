@@ -1,4 +1,5 @@
 DipGenie (A tool for pangenome graph–based phased diploid genome inference),
+Copyright (C) 2025-2026 Intel Corporation.
 
 This software constitutes a joint work and the contributions of individual
 authors are subject to different licenses.  Contributions and licenses are
@@ -10,9 +11,8 @@ For all code, except as indicated otherwise:
 
 PUBLIC DOMAIN NOTICE
 
-This software is freely available to the public for use
-without a copyright notice. Restrictions cannot be placed on its present or
-future use.
+This software is freely available to the public for use.
+Restrictions cannot be placed on its present or future use.
 
 --
 THIRD-PARTY SOFTWARE

@@ -153,19 +153,19 @@ int main() {
     // A multi-batch stream remains input ordered, including a short final
     // batch. Truncation after a successful batch must not announce completion.
     auto stream=libraries[0];stream.r1=(directory/"stream.1.fq").string();stream.r2=(directory/"stream.2.fq").string();
-    std::vector<std::string> unplaced(4100,std::string(20,'N'));
+    std::vector<std::string> unplaced(32772,std::string(20,'N'));
     write_fastq(stream.r1,unplaced,1);write_fastq(stream.r2,unplaced,2);
     using Counts=std::tuple<uint64_t,uint64_t,bool>;
     std::vector<Counts> counts;
     const LibraryProgressSink observe=[&](const ReadLibrary&,uint64_t p,uint64_t linked,bool done){counts.emplace_back(p,linked,done);};
     auto stream_index=targets;
     const auto streamed=read_native_library_evidence(stream_index,{stream},localizer,4,{}, {},observe);
-    const std::vector<Counts> expected_counts={{0,0,false},{4096,0,false},{4100,0,false},{4100,0,true}};
-    assert(counts==expected_counts&&streamed.combined.pairs==4100&&streamed.combined.markers.empty());
+    const std::vector<Counts> expected_counts={{0,0,false},{32768,0,false},{32772,0,false},{32772,0,true}};
+    assert(counts==expected_counts&&streamed.combined.pairs==32772&&streamed.combined.markers.empty());
     unplaced.pop_back();write_fastq(stream.r2,unplaced,2);counts.clear();
     rejected=false;try{auto index=targets;read_native_library_evidence(index,{stream},localizer,4,{}, {},observe);}
     catch(const std::runtime_error&){rejected=true;}
-    assert(rejected&&counts==std::vector<Counts>({{0,0,false},{4096,0,false}}));
+    assert(rejected&&counts==std::vector<Counts>({{0,0,false},{32768,0,false}}));
     // Empty gzip files have nonzero file size, but are not valid libraries.
     for(auto*p:{&stream.r1,&stream.r2}) {
         *p+=".gz";auto gz=gzopen(p->c_str(),"wb");assert(gz);assert(gzclose(gz)==Z_OK);

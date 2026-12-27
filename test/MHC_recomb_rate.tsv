@@ -1,0 +1,4 @@
+# MHC test panel (test/MHC_4.*): component CHM13#0#0 is the HG002 MHC region on chromosome 6.
+# MHC recombination rate (cM/Mb) from Sun et al. 2022, Recombination and mutation shape variations
+# in the major histocompatibility complex, J Genet Genomics 49(12):1151-1161, doi:10.1016/j.jgg.2022.03.006, as used by DipGenie v1.
+CHM13#0#0	0.46

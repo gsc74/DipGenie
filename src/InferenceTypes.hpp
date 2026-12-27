@@ -1,5 +1,7 @@
 #pragma once
 // Exact reward representation, normalization and a posteriori certificate.
+#include <string>
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -61,6 +63,27 @@ struct NormalizedWeights {
     Score genotype, contact;
 };
 inline NormalizedWeights normalized_weights(Score W, Score het, Score a=1, Score b=1) {
+    // Linkage weight lambda from --lambda (exported as DIPGENIE_LAMBDA); default 1.
+    // Accepts a decimal (0.5) or a fraction (1/2); decimals are converted exactly (0.5 = 5/10).
+    if(const char*v=std::getenv("DIPGENIE_LAMBDA")) {
+        const auto bad=[]{return std::invalid_argument("--lambda must be a number >= 0 (e.g. 0.5) or a fraction (e.g. 1/2)");};
+        const auto decimal=[&](const std::string&t,Score&num,Score&den) {
+            const auto dot=t.find('.');const std::string whole=t.substr(0,dot),frac=dot==std::string::npos?"":t.substr(dot+1);
+            if(whole.empty()&&frac.empty())throw bad();
+            if(frac.size()>9)throw bad();
+            for(char c:whole+frac)if(c<'0'||c>'9')throw bad();
+            num=0;den=1;
+            for(char c:whole)num=score_product(num,10)+(c-'0');
+            for(char c:frac){num=score_product(num,10)+(c-'0');den=score_product(den,10);}
+        };
+        const std::string s(v);const auto slash=s.find('/');
+        Score p,pd,q=1,qd=1;
+        decimal(s.substr(0,slash),p,pd);
+        if(slash!=std::string::npos)decimal(s.substr(slash+1),q,qd);
+        // lambda = (p/pd)/(q/qd) = p*qd/(pd*q)
+        if(q<=0)throw bad();
+        a=score_product(a,score_product(p,qd));b=score_product(b,score_product(pd,q));
+    }
     if(W<0 || het<0 || a<0 || b<=0) throw std::invalid_argument("normalization inputs");
     if(W==0 || a==0 || het==0) return {1,0};
     Score g=score_product(b,W), c=score_product(a,het);
