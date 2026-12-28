@@ -1,0 +1,85 @@
+name: Package source releases
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  package:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Package the tagged sources and pinned submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+$ ]]
+          root="DipGenie-${TAG#v}"
+          umask 022
+          export stage="$RUNNER_TEMP/source/$root"
+          mkdir -p "$stage"
+          git archive HEAD | tar -x -C "$stage"
+          git submodule foreach --recursive 'mkdir -p "$stage/$displaypath" && git archive HEAD | tar -x -C "$stage/$displaypath"'
+          epoch=$(git show -s --format=%ct HEAD)
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
+            -C "$RUNNER_TEMP/source" -cf - "$root" | gzip -n > "$RUNNER_TEMP/release-assets/$root.tar.gz"
+          sha256sum "$RUNNER_TEMP/release-assets/$root.tar.gz"
+      - name: Verify the archive builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y g++ make patch zlib1g-dev libboost-dev
+          root="DipGenie-${TAG#v}"
+          mkdir -p "$RUNNER_TEMP/test-source"
+          tar -xzf "$RUNNER_TEMP/release-assets/$root.tar.gz" -C "$RUNNER_TEMP/test-source"
+          cd "$RUNNER_TEMP/test-source/$root"
+          make -j2 DipGenie CXXFLAGS='-O3 -std=c++17 -pthread -fopenmp' LDLIBS='-lz -lm -pthread'
+          ./DipGenie --version | grep -Fx "DipGenie version: ${TAG#v}"
+          python3 test/joint/raw_toy_test.py --executable ./DipGenie --recombinant --libraries mixed --cyclic
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bundled-source
+          path: ${{ runner.temp }}/release-assets/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: bundled-source
+          path: release-assets
+      - name: Attach source archive without replacing existing assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+$ ]]
+          asset="DipGenie-${TAG#v}.tar.gz"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$asset"; then
+            echo "Source asset already exists; leaving it unchanged."
+          else
+            gh release upload "$TAG" "release-assets/$asset" --repo "$GITHUB_REPOSITORY"
+          fi
